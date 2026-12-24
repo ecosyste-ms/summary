@@ -205,11 +205,22 @@ class Project < ApplicationRecord
   end
 
   def fetch_packages
-    conn = build_faraday_connection(packages_url)
+    results = []
+    page = 1
 
-    response = conn.get
-    return unless response.success?
-    self.packages = JSON.parse(response.body)
+    loop do
+      conn = build_faraday_connection("#{packages_url}&page=#{page}")
+      response = conn.get
+      return unless response.success?
+      page_results = JSON.parse(response.body)
+      return unless page_results.is_a?(Array)
+
+      results.concat(page_results)
+      break unless response.headers['link'].to_s.match?(/;\s*rel="next"/i)
+      page += 1
+    end
+
+    self.packages = results.uniq { |package| package['id'] || package }
     self.save
   rescue
     puts "Error fetching packages for #{url}"
